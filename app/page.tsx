@@ -1,6 +1,7 @@
 'use client'
 import { supabase } from "@/lib/supabaseClient";
 import { useEffect, useState } from "react"
+import { User } from "@supabase/supabase-js";
 
 type Task = {
   id: number;
@@ -16,6 +17,12 @@ type Note = {
 };
 
 export default function Home() {
+
+  const [user, setUser] = useState<User | null>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLogin, setIsLogin] = useState(true);
+
   const [task, setTask] = useState('');
   const [tasks, setTasks] = useState<Task[]>([]);
 
@@ -27,10 +34,47 @@ export default function Home() {
   const [editNoteTitle, setEditNoteTitle] = useState('');
   const [editNoteContent, setEditNoteContent] = useState('');
 
+
   useEffect(() => {
-    loadTasks();
-    loadNotes();
-  }, [])
+    //Verifica se há login
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+    });
+
+    // evento de logar ou deslogar
+    const { data: {subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    })
+
+    return () => subscription.unsubscribe();
+
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      loadTasks();
+      loadNotes();
+    } else {
+      setTask("");
+      setTask("");
+    }
+  }, [user])
+
+  async function handleAuth(e: React.FormEvent) {
+    e.preventDefault();
+    if (isLogin) {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) alert("Erro ao logar: " + error.message);
+    } else {
+      const { error } = await supabase.auth.signUp({ email, password });
+      if (error) alert("Erro ao cadastrar: " + error.message);
+      else alert("Conta criada com sucesso! Pode entrar.");
+    }
+  }
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+  }
 
   async function loadTasks() {
     const { data } = await supabase.from('tasks').select('*').order('id', { ascending: true });
@@ -89,8 +133,60 @@ export default function Home() {
     loadNotes();
   }
 
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="bg-white p-8 rounded-lg border border-gray-200 shadow-sm w-full max-w-md font-sans text-gray-800">
+          <h2 className="text-2xl font-bold mb-6 text-center">
+            {isLogin ? 'Entrar no Sistema' : 'Criar Nova Conta'}
+          </h2>
+          <form onSubmit={handleAuth} className="flex flex-col gap-4">
+            <input 
+              type="email" 
+              placeholder="Seu email" 
+              value={email} onChange={e => setEmail(e.target.value)}
+              className="p-3 rounded border border-gray-300 focus:outline-none focus:border-blue-500"
+              required
+            />
+            <input 
+              type="password" 
+              placeholder="Sua senha" 
+              value={password} onChange={e => setPassword(e.target.value)}
+              className="p-3 rounded border border-gray-300 focus:outline-none focus:border-blue-500"
+              required
+            />
+            <button type="submit" className="p-3 bg-blue-600 text-white font-bold rounded hover:bg-blue-700 transition">
+              {isLogin ? 'Entrar' : 'Cadastrar'}
+            </button>
+          </form>
+          <button 
+            onClick={() => setIsLogin(!isLogin)} 
+            className="w-full mt-4 text-sm text-blue-600 hover:underline"
+          >
+            {isLogin ? 'Não tem conta? Cadastre-se' : 'Já tem conta? Entre aqui'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="max-w-4xl mx-auto p-10 font-sans text-gray-800">
+
+      <div className="flex justify-between items-center mb-8">
+        <h1 className="text-3xl font-bold text-gray-900">Meu App</h1>
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-gray-600 font-medium">
+            {user?.email}
+          </span>
+          <button 
+            onClick={handleLogout} 
+            className="px-4 py-2 bg-red-100 text-red-600 font-bold rounded hover:bg-red-200 transition"
+          >
+            Sair
+          </button>
+        </div>
+      </div>
       
       <div className="flex justify-between items-center bg-gray-50 p-6 rounded-lg border border-gray-200 shadow-sm mb-8">
         <div>
